@@ -1,0 +1,484 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Student Scam & AI Hallucination Detector (v4)</title>
+  <script src="https://cdn.jsdelivr.net/npm/tesseract.js@5/dist/tesseract.min.js"></script>
+  <style>
+    body { font-family: 'Segoe UI', Arial, sans-serif; background: #eef2f6; padding: 20px; margin: 0; }
+    .container { max-width: 750px; margin: auto; background: #ffffff; padding: 24px; border-radius: 12px; box-shadow: 0 4px 14px rgba(0,0,0,0.1); }
+    .top-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; margin-bottom: 10px; }
+    .top-bar label { margin: 0; font-size: 13px; color: #475569; }
+    select { padding: 6px 10px; border-radius: 6px; border: 1px solid #cbd5e1; font-size: 13px; font-weight: bold; color: #1e293b; background: #f8fafc; cursor: pointer; }
+    h2 { color: #1e293b; text-align: center; margin: 5px 0; }
+    p.sub { text-align: center; color: #64748b; font-size: 14px; margin-bottom: 20px; }
+    .tabs { display: flex; gap: 10px; margin-bottom: 20px; }
+    .tab-btn { flex: 1; padding: 12px; border: 1px solid #cbd5e1; background: #f8fafc; color: #334155; font-weight: bold; border-radius: 8px; cursor: pointer; font-size: 14px; }
+    .tab-btn.active { background: #2563eb; color: #ffffff; border-color: #2563eb; }
+    .panel { display: none; }
+    .panel.active { display: block; }
+    label.field-label { display: block; font-weight: bold; color: #334155; margin-bottom: 6px; font-size: 14px; }
+    .upload-box { background: #f8fafc; border: 2px dashed #94a3b8; border-radius: 8px; padding: 12px; margin-bottom: 14px; text-align: center; }
+    .upload-box input[type="file"] { font-size: 13px; margin-top: 6px; }
+    .ocr-status { font-size: 13px; font-weight: bold; color: #2563eb; margin-top: 6px; }
+    textarea { width: 100%; height: 115px; padding: 12px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 14px; box-sizing: border-box; margin-bottom: 12px; font-family: inherit; }
+    .action-btn { width: 100%; padding: 12px; background: #2563eb; color: white; border: none; border-radius: 8px; font-size: 16px; font-weight: bold; cursor: pointer; }
+    .action-btn:hover { background: #1d4ed8; }
+    .result { margin-top: 18px; padding: 15px; border-radius: 8px; display: none; line-height: 1.6; font-size: 14px; }
+    .high-risk { background: #fee2e2; color: #991b1b; border-left: 5px solid #dc2626; }
+    .medium-risk { background: #fef3c7; color: #92400e; border-left: 5px solid #d97706; }
+    .low-risk { background: #dcfce7; color: #166534; border-left: 5px solid #16a34a; }
+    ul { margin: 8px 0 0 20px; padding: 0; }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="top-bar">
+    <label for="langSelect" id="langLabel">Language:</label>
+    <select id="langSelect" onchange="changeLanguage()">
+      <option value="en">English</option>
+      <option value="hi">हिंदी (Hindi)</option>
+      <option value="hinglish">Hinglish</option>
+      <option value="kn">ಕನ್ನಡ (Kannada)</option>
+    </select>
+  </div>
+
+  <h2 id="mainTitle">Student Scam & AI Hallucination Detector</h2>
+  <p class="sub" id="subTitle">Verify Job Offers, Screenshots, Posters, and AI-Generated Study Facts</p>
+
+  <div class="tabs">
+    <button id="btnTab1" class="tab-btn active" onclick="switchTab('scamPanel', 'btnTab1')">1. Job & Internship Scam Checker</button>
+    <button id="btnTab2" class="tab-btn" onclick="switchTab('aiPanel', 'btnTab2')">2. AI Hallucination & Notes Checker</button>
+  </div>
+
+  <!-- TAB 1: JOB SCAM CHECKER -->
+  <div id="scamPanel" class="panel active">
+    <div class="upload-box">
+      <label class="field-label" for="scamImage" id="scamImgLabel">Upload Job Poster / WhatsApp Screenshot (Optional - Requires Internet):</label>
+      <input type="file" id="scamImage" accept="image/*" onchange="scanImage('scamImage', 'scamInput', 'scamOcrStatus', 'scam')">
+      <div id="scamOcrStatus" class="ocr-status"></div>
+    </div>
+
+    <label class="field-label" for="scamInput" id="scamLabel">Or Paste Job Offer, Internship Email, or Viral Message:</label>
+    <textarea id="scamInput" placeholder="Example: Urgent hiring! Pay 500 registration fee on WhatsApp or send resume to hr.company@gmail.com..."></textarea>
+    <button class="action-btn" id="scamBtn" onclick="checkJobScam()">Analyze Job Message</button>
+    <div id="scamOutput" class="result"></div>
+  </div>
+
+  <!-- TAB 2: AI HALLUCINATION CHECKER -->
+  <div id="aiPanel" class="panel">
+    <label class="field-label" for="refNotes" id="refLabel">Official Reference Notes / Textbook Passage (Optional - for fact matching):</label>
+    <textarea id="refNotes" style="height: 85px;" placeholder="Paste an authentic paragraph from your textbook or class notes here to compare..."></textarea>
+
+    <div class="upload-box">
+      <label class="field-label" for="aiImage" id="aiImgLabel">Upload Screenshot of AI Answer / Study Note (Optional - Requires Internet):</label>
+      <input type="file" id="aiImage" accept="image/*" onchange="scanImage('aiImage', 'aiAnswer', 'aiOcrStatus', 'ai')">
+      <div id="aiOcrStatus" class="ocr-status"></div>
+    </div>
+    
+    <label class="field-label" for="aiAnswer" id="aiLabel">Or Paste AI-Generated Answer or Study Note:</label>
+    <textarea id="aiAnswer" placeholder="Example: According to a 2029 study by XYZ Institute, Python was invented in 1995 and guarantees 100% accuracy..."></textarea>
+    
+    <button class="action-btn" id="aiBtn" onclick="checkHallucination()">Check AI Accuracy & Hallucinations</button>
+    <div id="aiOutput" class="result"></div>
+  </div>
+</div>
+
+<script>
+  const translations = {
+    en: {
+      langLabel: "Language:",
+      mainTitle: "Student Scam & AI Hallucination Detector",
+      subTitle: "Verify Job Offers, Screenshots, Posters, and AI-Generated Study Facts",
+      tab1: "1. Job & Internship Scam Checker",
+      tab2: "2. AI Hallucination & Notes Checker",
+      scamImgLabel: "Upload Job Poster / WhatsApp Screenshot (Optional - Requires Internet):",
+      aiImgLabel: "Upload Screenshot of AI Answer / Study Note (Optional - Requires Internet):",
+      scamLabel: "Or Paste Job Offer, Internship Email, or Viral Message:",
+      scamPlaceholder: "Example: Urgent hiring! Pay 500 registration fee on WhatsApp or send resume to hr.company@gmail.com...",
+      scamBtn: "Analyze Job Message",
+      refLabel: "Official Reference Notes / Textbook Passage (Optional - for fact matching):",
+      refPlaceholder: "Paste an authentic paragraph from your textbook or class notes here to compare...",
+      aiLabel: "Or Paste AI-Generated Answer or Study Note:",
+      aiPlaceholder: "Example: According to a 2029 study by XYZ Institute, Python was invented in 1995 and guarantees 100% accuracy...",
+      aiBtn: "Check AI Accuracy & Hallucinations",
+      scanning: "Scanning image text... Please wait (5-10 sec)...",
+      scanDone: "Image text extracted! Running analysis...",
+      scanFail: "Could not scan image. Ensure internet is ON for OCR or paste text manually.",
+      emptyAlert: "Please upload an image or paste a message first!",
+      highRiskTitle: "High Risk: Likely a Scam!",
+      medRiskTitle: "Caution: Some Red Flags Found.",
+      lowRiskTitle: "Low Risk: Looks Like a Genuine Opportunity",
+      lowRiskTip: "Tip: Always verify on the company's official career page before applying.",
+      zeroFeeNote: "Positive Signal: Explicitly states no registration or training fees are charged.",
+      trustScore: "Trust Score",
+      relScore: "Reliability Score",
+      aiHighTitle: "High Hallucination Risk! Verify Before Studying.",
+      aiMedTitle: "Moderate Risk: Cross-Check Key Facts.",
+      aiLowTitle: "Looks Consistent & Reliable",
+      moneyMsg: "Money Demand detected — Genuine companies never ask candidates for money.",
+      pressureMsg: "Suspicious Method detected — Hiring without interview or only via WhatsApp/Telegram is risky.",
+      emailMsg: "Unverified Email Domain — Official HR teams do not use @gmail.com or @yahoo.com.",
+      linkMsg: "Shortened URL — Short links often hide unverified or phishing websites.",
+      yearMsg: "Future Year Claimed — AI may be inventing future events or wrong dates.",
+      citeMsg: "Vague / Unverified Claim — No specific author, journal, or source link provided.",
+      absMsg: "Overconfident Statement — Technical concepts rarely have 100% absolutes.",
+      lowMatchMsg: "Low Match with Your Notes — AI answer goes outside your reference material.",
+      goodMatchMsg: "Reference Notes Match — Key terms matched with your provided notes.",
+      noRefMsg: "No Reference Notes Provided — Paste your textbook/notes above for stricter fact comparison."
+    },
+    hi: {
+      langLabel: "भाषा चुनें:",
+      mainTitle: "स्टूडेंट स्कैम और AI हेलुसिनेशन डिटेक्टर",
+      subTitle: "जॉब ऑफ़र, स्क्रीनशॉट, पोस्टर और AI स्टडी नोट्स की सच्चाई जाँचें",
+      tab1: "1. जॉब और इंटर्नशिप स्कैम चेकर",
+      tab2: "2. AI हेलुसिनेशन और नोट्स चेकर",
+      scamImgLabel: "जॉब पोस्टर / WhatsApp स्क्रीनशॉट अपलोड करें (वैकल्पिक - इंटरनेट ज़रूरी):",
+      aiImgLabel: "AI जवाब या नोट्स का स्क्रीनशॉट अपलोड करें (वैकल्पिक - इंटरनेट ज़रूरी):",
+      scamLabel: "या जॉब ऑफ़र, ईमेल या वायरल मैसेज नीचे पेस्ट करें:",
+      scamPlaceholder: "उदाहरण: बिना इंटरव्यू नौकरी! व्हाट्सएप पर 500 रजिस्ट्रेशन फीस जमा करें या hr@gmail.com पर भेजें...",
+      scamBtn: "मैसेज की जाँच करें",
+      refLabel: "असली रेफ़रेंस नोट्स / किताब का पैराग्राफ (वैकल्पिक - मिलान के लिए):",
+      refPlaceholder: "तुलना करने के लिए अपनी किताब या क्लास नोट्स का असली पैराग्राफ यहाँ पेस्ट करें...",
+      aiLabel: "या AI का जवाब / स्टडी नोट नीचे पेस्ट करें:",
+      aiPlaceholder: "उदाहरण: 2029 के एक अध्ययन के अनुसार यह तरीका 100% गारंटी के साथ काम करता है...",
+      aiBtn: "AI की सटीकता जाँचें",
+      scanning: "इमेज से टेक्स्ट पढ़ा जा रहा है... कृपया प्रतीक्षा करें...",
+      scanDone: "इमेज का टेक्स्ट निकल गया! जाँच की जा रही है...",
+      scanFail: "इमेज स्कैन नहीं हो पाई। कृपया इंटरनेट चालू रखें या टेक्स्ट पेस्ट करें।",
+      emptyAlert: "कृपया पहले कोई इमेज अपलोड करें या मैसेज पेस्ट करें!",
+      highRiskTitle: "हाई रिस्क: यह फ़र्ज़ी (Scam) होने की पूरी संभावना है!",
+      medRiskTitle: "सावधान: इसमें कुछ संदिग्ध संकेत मिले हैं।",
+      lowRiskTitle: "कम जोखिम: यह एक असली अवसर लग रहा है",
+      lowRiskTip: "सलाह: अप्लाई करने से पहले कंपनी की आधिकारिक वेबसाइट ज़रूर चेक करें।",
+      zeroFeeNote: "सकारात्मक संकेत: इसमें स्पष्ट लिखा है कि कोई रजिस्ट्रेशन या ट्रेनिंग फ़ीस नहीं ली जाती।",
+      trustScore: "भरोसे का स्कोर (Trust Score)",
+      relScore: "विश्वसनीयता स्कोर (Reliability Score)",
+      aiHighTitle: "गलत जानकारी (Hallucination) का उच्च जोखिम! पढ़ने से पहले जाँचें।",
+      aiMedTitle: "मध्यम जोखिम: मुख्य तथ्यों की दोबारा जाँच करें।",
+      aiLowTitle: "जवाब विश्वसनीय और सटीक लग रहा है",
+      moneyMsg: "पैसे की माँग पाई गई — असली कंपनियाँ नौकरी के लिए कभी पैसे नहीं माँगतीं।",
+      pressureMsg: "संदिग्ध तरीका — बिना इंटरव्यू या सिर्फ़ WhatsApp/Telegram पर भर्ती संदिग्ध है।",
+      emailMsg: "अप्रमाणित ईमेल — बड़ी कंपनियाँ @gmail.com या @yahoo.com से ऑफ़र लेटर नहीं भेजतीं।",
+      linkMsg: "शॉर्ट लिंक (Short URL) — असली वेबसाइट छिपाने के लिए शॉर्ट लिंक का उपयोग हुआ है।",
+      yearMsg: "भविष्य का वर्ष लिखा है — AI गलत तारीख या भविष्य की घटना बना रहा हो सकता है।",
+      citeMsg: "बिना सबूत का दावा — किसी लेखक, जर्नल या आधिकारिक स्रोत का नाम नहीं दिया गया है।",
+      absMsg: "अति-आत्मविश्वास भरा दावा — तकनीकी विषयों में 100% गारंटी दुर्लभ होती है।",
+      lowMatchMsg: "आपके नोट्स से कम मिलान — AI का जवाब आपके दिए गए नोट्स से बाहर जा रहा है।",
+      goodMatchMsg: "रेफ़रेंस नोट्स से अच्छा मिलान — मुख्य शब्द आपके नोट्स से मेल खाते हैं।",
+      noRefMsg: "कोई रेफ़रेंस नोट्स नहीं दिए गए — सख्त जाँच के लिए ऊपर अपने नोट्स पेस्ट करें।"
+    },
+    hinglish: {
+      langLabel: "Language:",
+      mainTitle: "Student Scam & AI Hallucination Detector",
+      subTitle: "Job Offers, Screenshots, Posters aur AI Facts ki Jaanch Karein",
+      tab1: "1. Job & Internship Scam Checker",
+      tab2: "2. AI Hallucination & Notes Checker",
+      scamImgLabel: "Job Poster / WhatsApp Screenshot Upload Karein (Optional - Internet Needed):",
+      aiImgLabel: "AI Answer ya Notes ka Screenshot Upload Karein (Optional - Internet Needed):",
+      scamLabel: "Ya Job Offer, Internship Email ya Viral Message Paste Karein:",
+      scamPlaceholder: "Example: Urgent hiring! Bina interview job ke liye 500 registration fee pay karein...",
+      scamBtn: "Analyze Job Message",
+      refLabel: "Official Reference Notes / Textbook Passage (Optional):",
+      refPlaceholder: "Apne college notes ya book ka asli paragraph yahan paste karein...",
+      aiLabel: "Ya AI-Generated Answer / Study Note Paste Karein:",
+      aiPlaceholder: "Example: According to 2029 study, this formula works with 100% guarantee...",
+      aiBtn: "Check AI Accuracy",
+      scanning: "Image se text scan ho raha hai... Wait karein...",
+      scanDone: "Text scan ho gaya! Result check ho raha hai...",
+      scanFail: "Image scan fail ho gayi. Internet ON rakhein ya text paste karein.",
+      emptyAlert: "Pehle koi image upload karein ya message paste karein!",
+      highRiskTitle: "High Risk: Ye Scam hone ke poore chances hain!",
+      medRiskTitle: "Savdhan: Isme kuch suspicious signs mile hain.",
+      lowRiskTitle: "Low Risk: Ye Genuine Opportunity lag rahi hai",
+      lowRiskTip: "Tip: Apply karne se pehle company ki official website zaroor check karein.",
+      zeroFeeNote: "Positive Signal: Isme saaf likha hai ki koi registration ya training fee nahi li jati.",
+      trustScore: "Trust Score",
+      relScore: "Reliability Score",
+      aiHighTitle: "High Hallucination Risk! Padhne se pehle verify karein.",
+      aiMedTitle: "Moderate Risk: Main facts ko cross-check karein.",
+      aiLowTitle: "Answer Reliable aur Sahi lag raha hai",
+      moneyMsg: "Paise ki maang — Genuine companies kabhi bhi candidates se paise nahi maangti.",
+      pressureMsg: "Suspicious tarika — Bina interview ya sirf WhatsApp/Telegram par hiring risky hai.",
+      emailMsg: "Fake Email Domain — Official HR teams @gmail.com ya @yahoo.com use nahi karti.",
+      linkMsg: "Shortened URL — Asli website chhipane ke liye short link ka use hua hai.",
+      yearMsg: "Future Year Claimed — AI galat date ya future event bana raha ho sakta hai.",
+      citeMsg: "Bina saboot ka daava — Koi specific source ya link nahi diya gaya hai.",
+      absMsg: "Overconfident statement — Tech concepts me 100% guarantee rare hoti hai.",
+      lowMatchMsg: "Notes se kam match — AI answer aapke reference notes se bahar ja raha hai.",
+      goodMatchMsg: "Reference Notes Match — Key terms aapke notes se match karte hain.",
+      noRefMsg: "Reference Notes nahi diye gaye — Strict check ke liye upar apne notes paste karein."
+    },
+    kn: {
+      langLabel: "ಭಾಷೆ (Language):",
+      mainTitle: "ವಿದ್ಯಾರ್ಥಿ ಸ್ಕ್ಯಾಮ್ ಮತ್ತು AI ಹ್ಯಾಲೂಸಿನೇಷನ್ ಡಿಟೆಕ್ಟರ್",
+      subTitle: "ಉದ್ಯೋಗ ಆಫರ್‌ಗಳು, ಸ್ಕ್ರೀನ್‌ಶಾಟ್‌ಗಳು, ಪೋಸ್ಟರ್‌ಗಳು ಮತ್ತು AI ಮಾಹಿತಿಯನ್ನು ಪರಿಶೀಲಿಸಿ",
+      tab1: "1. ಜಾಬ್ ಮತ್ತು ಇಂಟರ್ನ್‌ಶಿಪ್ ಸ್ಕ್ಯಾಮ್ ಚೆಕರ್",
+      tab2: "2. AI ಹ್ಯಾಲೂಸಿನೇಷನ್ ಮತ್ತು ನೋಟ್ಸ್ ಚೆಕರ್",
+      scamImgLabel: "ಜಾಬ್ ಪೋಸ್ಟರ್ / WhatsApp ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ (ಇಂಟರ್ನೆಟ್ ಅಗತ್ಯವಿದೆ):",
+      aiImgLabel: "AI ಉತ್ತರ ಅಥವಾ ನೋಟ್ಸ್ ಸ್ಕ್ರೀನ್‌ಶಾಟ್ ಅಪ್‌ಲೋಡ್ ಮಾಡಿ (ಇಂಟರ್ನೆಟ್ ಅಗತ್ಯವಿದೆ):",
+      scamLabel: "ಅಥವಾ ಉದ್ಯೋಗ ಆಫರ್, ಇಮೇಲ್ ಅಥವಾ ಸಂದೇಶವನ್ನು ಇಲ್ಲಿ ಪೇಸ್ಟ್ ಮಾಡಿ:",
+      scamPlaceholder: "ಉದಾಹರಣೆ: ಸಂದರ್ಶನವಿಲ್ಲದೆ ಕೆಲಸ! WhatsApp ಮೂಲಕ 500 ರೂ. ನೋಂದಣಿ ಶುಲ್ಕ ಪಾವತಿಸಿ...",
+      scamBtn: "ಸಂದೇಶವನ್ನು ಪರಿಶೀಲಿಸಿ",
+      refLabel: "ಅಧಿಕೃತ ನೋಟ್ಸ್ / ಪಠ್ಯಪುಸ್ತಕದ ಭಾಗ (ಐಚ್ಛಿಕ - ಹೋಲಿಕೆಗಾಗಿ):",
+      refPlaceholder: "ಹೋಲಿಸಲು ನಿಮ್ಮ ಪಠ್ಯಪುಸ್ತಕ ಅಥವಾ ನೋಟ್ಸ್‌ನ ನಿಜವಾದ ಭಾಗವನ್ನು ಇಲ್ಲಿ ಪೇಸ್ಟ್ ಮಾಡಿ...",
+      aiLabel: "ಅಥವಾ AI ನೀಡಿದ ಉತ್ತರ / ಸ್ಟಡಿ ನೋಟ್ ಪೇಸ್ಟ್ ಮಾಡಿ:",
+      aiPlaceholder: "ಉದಾಹರಣೆ: 2029 ರ ಅಧ್ಯಯನದ ಪ್ರಕಾರ ಈ ವಿಧಾನವು 100% ಖಚಿತವಾಗಿ ಕೆಲಸ ಮಾಡುತ್ತದೆ...",
+      aiBtn: "AI ನಿಖರತೆಯನ್ನು ಪರಿಶೀಲಿಸಿ",
+      scanning: "ಚಿತ್ರದಿಂದ ಪಠ್ಯವನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಲಾಗುತ್ತಿದೆ... ದಯವಿಟ್ಟು ನಿರೀಕ್ಷಿಸಿ...",
+      scanDone: "ಸ್ಕ್ಯಾನ್ ಪೂರ್ಣಗೊಂಡಿದೆ! ಪರಿಶೀಲಿಸಲಾಗುತ್ತಿದೆ...",
+      scanFail: "ಚಿತ್ರವನ್ನು ಸ್ಕ್ಯಾನ್ ಮಾಡಲು ಸಾಧ್ಯವಾಗಲಿಲ್ಲ. ಇಂಟರ್ನೆಟ್ ಆನ್ ಮಾಡಿ ಅಥವಾ ಪಠ್ಯವನ್ನು ಪೇಸ್ಟ್ ಮಾಡಿ.",
+      emptyAlert: "ದಯವಿಟ್ಟು ಮೊದಲು ಚಿತ್ರವನ್ನು ಅಪ್‌ಲೋಡ್ ಮಾಡಿ ಅಥವಾ ಸಂದೇಶವನ್ನು ಪೇಸ್ಟ್ ಮಾಡಿ!",
+      highRiskTitle: "ಹೆಚ್ಚಿನ ಅಪಾಯ: ಇದು ನಕಲಿ (Scam) ಆಗಿರುವ ಸಾಧ್ಯತೆ ಹೆಚ್ಚು!",
+      medRiskTitle: "ಎಚ್ಚರಿಕೆ: ಇದರಲ್ಲಿ ಕೆಲವು ಅನುಮಾನಾಸ್ಪದ ಅಂಶಗಳು ಕಂಡುಬಂದಿವೆ.",
+      lowRiskTitle: "ಕಡಿಮೆ ಅಪಾಯ: ಇದು ನಿಜವಾದ ಉದ್ಯೋಗ ಅವಕಾಶದಂತೆ ಕಾಣುತ್ತಿದೆ",
+      lowRiskTip: "ಸಲಹೆ: ಅರ್ಜಿ ಸಲ್ಲಿಸುವ ಮೊದಲು ಕಂಪನಿಯ ಅಧಿಕೃತ ವೆಬ್‌ಸೈಟ್ ಪರಿಶೀಲಿಸಿ.",
+      zeroFeeNote: "ಧನಾತ್ಮಕ ಸಂಕೇತ: ಯಾವುದೇ ನೋಂದಣಿ ಅಥವಾ ತರಬೇತಿ ಶುಲ್ಕವನ್ನು ಪಡೆಯುವುದಿಲ್ಲ ಎಂದು ಸ್ಪಷ್ಟವಾಗಿ ಹೇಳಲಾಗಿದೆ.",
+      trustScore: "ನಂಬಿಕೆ ಸ್ಕೋರ್ (Trust Score)",
+      relScore: "ವಿಶ್ವಾಸಾರ್ಹತೆ ಸ್ಕೋರ್ (Reliability Score)",
+      aiHighTitle: "ತಪ್ಪು ಮಾಹಿತಿಯ (Hallucination) ಹೆಚ್ಚಿನ ಅಪಾಯ! ಓದುವ ಮೊದಲು ಪರಿಶೀಲಿಸಿ.",
+      aiMedTitle: "ಮಧ್ಯಮ ಅಪಾಯ: ಪ್ರಮುಖ ಅಂಶಗಳನ್ನು ಮತ್ತೊಮ್ಮೆ ಪರಿಶೀಲಿಸಿ.",
+      aiLowTitle: "ಉತ್ತರವು ವಿಶ್ವಾಸಾರ್ಹವಾಗಿದೆ",
+      moneyMsg: "ಹಣದ ಬೇಡಿಕೆ ಕಂಡುಬಂದಿದೆ — ನಿಜವಾದ ಕಂಪನಿಗಳು ಉದ್ಯೋಗಕ್ಕಾಗಿ ಹಣ ಕೇಳುವುದಿಲ್ಲ.",
+      pressureMsg: "ಅನುಮಾನಾಸ್ಪದ ವಿಧಾನ — ಸಂದರ್ಶನವಿಲ್ಲದೆ ಅಥವಾ WhatsApp/Telegram ಮೂಲಕ ನೇಮಕಾತಿ ಅಪಾಯಕಾರಿ.",
+      emailMsg: "ನಕಲಿ ಇಮೇಲ್ ಡೊಮೇನ್ — ಅಧಿಕೃತ HR ತಂಡಗಳು @gmail.com ಅಥವಾ @yahoo.com ಬಳಸುವುದಿಲ್ಲ.",
+      linkMsg: "ಶಾರ್ಟ್ ಲಿಂಕ್ (Short URL) — ನಿಜವಾದ ವೆಬ್‌ಸೈಟ್ ಮರೆಮಾಡಲು ಶಾರ್ಟ್ ಲಿಂಕ್ ಬಳಸಲಾಗಿದೆ.",
+      yearMsg: "ಭವಿಷ್ಯದ ವರ್ಷವನ್ನು ಉಲ್ಲೇಖಿಸಲಾಗಿದೆ — AI ತಪ್ಪು ದಿನಾಂಕವನ್ನು ನೀಡಿರಬಹುದು.",
+      citeMsg: "ಆಧಾರರಹಿತ ಹೇಳಿಕೆ — ಯಾವುದೇ ನಿರ್ದಿಷ್ಟ ಮೂಲ ಅಥವಾ ಲಿಂಕ್ ನೀಡಲಾಗಿಲ್ಲ.",
+      absMsg: "ಅತಿಯಾದ ಭರವಸೆಯ ಹೇಳಿಕೆ — ತಾಂತ್ರಿಕ ವಿಷಯಗಳಲ್ಲಿ 100% ಖಚಿತತೆ ವಿರಳ.",
+      lowMatchMsg: "ನಿಮ್ಮ ನೋಟ್ಸ್‌ನೊಂದಿಗೆ ಕಡಿಮೆ ಹೊಂದಾಣಿಕೆ — AI ಉತ್ತರವು ನಿಮ್ಮ ನೋಟ್ಸ್‌ಗಿಂತ ಭಿನ್ನವಾಗಿದೆ.",
+      goodMatchMsg: "ನೋಟ್ಸ್‌ನೊಂದಿಗೆ ಉತ್ತಮ ಹೊಂದಾಣಿಕೆ — ಪ್ರಮುಖ ಪದಗಳು ನಿಮ್ಮ ನೋಟ್ಸ್‌ಗೆ ಹೊಂದಿಕೆಯಾಗುತ್ತವೆ.",
+      noRefMsg: "ಯಾವುದೇ ರೆಫರೆನ್ಸ್ ನೋಟ್ಸ್ ನೀಡಿಲ್ಲ — ಕಟ್ಟುನಿಟ್ಟಾದ ಪರಿಶೀಲನೆಗಾಗಿ ಮೇಲೆ ನಿಮ್ಮ ನೋಟ್ಸ್ ಪೇಸ್ಟ್ ಮಾಡಿ."
+    }
+  };
+
+  function changeLanguage() {
+    const lang = document.getElementById("langSelect").value;
+    const t = translations[lang];
+
+    document.getElementById("langLabel").innerText = t.langLabel;
+    document.getElementById("mainTitle").innerText = t.mainTitle;
+    document.getElementById("subTitle").innerText = t.subTitle;
+    document.getElementById("btnTab1").innerText = t.tab1;
+    document.getElementById("btnTab2").innerText = t.tab2;
+    document.getElementById("scamImgLabel").innerText = t.scamImgLabel;
+    document.getElementById("aiImgLabel").innerText = t.aiImgLabel;
+    document.getElementById("scamLabel").innerText = t.scamLabel;
+    document.getElementById("scamInput").placeholder = t.scamPlaceholder;
+    document.getElementById("scamBtn").innerText = t.scamBtn;
+    document.getElementById("refLabel").innerText = t.refLabel;
+    document.getElementById("refNotes").placeholder = t.refPlaceholder;
+    document.getElementById("aiLabel").innerText = t.aiLabel;
+    document.getElementById("aiAnswer").placeholder = t.aiPlaceholder;
+    document.getElementById("aiBtn").innerText = t.aiBtn;
+
+    document.getElementById("scamOutput").style.display = "none";
+    document.getElementById("aiOutput").style.display = "none";
+  }
+
+  function switchTab(panelId, btnId) {
+    document.getElementById("scamPanel").classList.remove("active");
+    document.getElementById("aiPanel").classList.remove("active");
+    document.getElementById("btnTab1").classList.remove("active");
+    document.getElementById("btnTab2").classList.remove("active");
+
+    document.getElementById(panelId).classList.add("active");
+    document.getElementById(btnId).classList.add("active");
+  }
+
+  function scanImage(fileInputId, targetTextareaId, statusId, checkType) {
+    const lang = document.getElementById("langSelect").value;
+    const t = translations[lang];
+    const fileInput = document.getElementById(fileInputId);
+    const statusEl = document.getElementById(statusId);
+
+    if (!fileInput.files || !fileInput.files[0]) return;
+
+    if (typeof Tesseract === "undefined") {
+      statusEl.innerText = t.scanFail;
+      return;
+    }
+
+    statusEl.innerText = t.scanning;
+
+    Tesseract.recognize(fileInput.files[0], 'eng')
+      .then(function(result) {
+        document.getElementById(targetTextareaId).value = result.data.text;
+        statusEl.innerText = t.scanDone;
+        if (checkType === "scam") {
+          checkJobScam();
+        } else {
+          checkHallucination();
+        }
+      })
+      .catch(function() {
+        statusEl.innerText = t.scanFail;
+      });
+  }
+
+  function checkJobScam() {
+    const lang = document.getElementById("langSelect").value;
+    const t = translations[lang];
+    let text = document.getElementById("scamInput").value.toLowerCase().replace(/[^a-z0-9@._-]/g, " ").replace(/\s+/g, " ");
+    let output = document.getElementById("scamOutput");
+
+    if (text.trim() === "") {
+      alert(t.emptyAlert);
+      return;
+    }
+
+    let warnings = [];
+    let positiveNotes = [];
+    let score = 100;
+
+    let hasZeroFeeGuarantee =
+      text.includes("no registration or training fee") ||
+      text.includes("zero application or training fee") ||
+      text.includes("no registration fee") ||
+      text.includes("no training fee") ||
+      text.includes("zero fee") ||
+      text.includes("no fee") ||
+      text.includes("free of cost") ||
+      text.includes("without any fee");
+
+    if (hasZeroFeeGuarantee) {
+      positiveNotes.push(t.zeroFeeNote);
+    } else {
+      let moneyFlags = [
+        "registration fee", "security deposit", "training fee", "pay first", "laptop charge", "id card fee", "refundable deposit",
+        "paisa jama", "fee deni hogi", "registration fees"
+      ];
+      for (let i = 0; i < moneyFlags.length; i++) {
+        if (text.includes(moneyFlags[i])) {
+          warnings.push(t.moneyMsg + " ('" + moneyFlags[i] + "')");
+          score -= 40;
+          break;
+        }
+      }
+    }
+
+    let pressureFlags = [
+      "100% guarantee", "no interview", "direct joining", "whatsapp only", "telegram", "earn daily", "part time data entry",
+      "bina interview", "ghar baithe"
+    ];
+    for (let i = 0; i < pressureFlags.length; i++) {
+      if (text.includes(pressureFlags[i])) {
+        warnings.push(t.pressureMsg + " ('" + pressureFlags[i] + "')");
+        score -= 25;
+        break;
+      }
+    }
+
+    if ((text.includes("hr") || text.includes("hiring") || text.includes("offer") || text.includes("job")) && (text.includes("@gmail.com") || text.includes("@yahoo.com"))) {
+      warnings.push(t.emailMsg);
+      score -= 30;
+    }
+
+    if (text.includes("bit.ly") || text.includes("tinyurl") || text.includes("cutt.ly")) {
+      warnings.push(t.linkMsg);
+      score -= 25;
+    }
+
+    if (score < 5) score = 5;
+    output.style.display = "block";
+
+    if (score <= 50) {
+      output.className = "result high-risk";
+      output.innerHTML = "<strong>" + t.highRiskTitle + "</strong><br>" + t.trustScore + ": <b>" + score + "%</b><ul><li>" + warnings.join("</li><li>") + "</li></ul>";
+    } else if (score < 85) {
+      output.className = "result medium-risk";
+      output.innerHTML = "<strong>" + t.medRiskTitle + "</strong><br>" + t.trustScore + ": <b>" + score + "%</b><ul><li>" + warnings.join("</li><li>") + "</li></ul>";
+    } else {
+      output.className = "result low-risk";
+      let extraHtml = positiveNotes.length > 0 ? "<ul><li>" + positiveNotes.join("</li><li>") + "</li></ul>" : "<br>" + t.lowRiskTip;
+      output.innerHTML = "<strong>" + t.lowRiskTitle + "</strong><br>" + t.trustScore + ": <b>" + score + "%</b>" + extraHtml;
+    }
+  }
+
+  function checkHallucination() {
+    const lang = document.getElementById("langSelect").value;
+    const t = translations[lang];
+    let refText = document.getElementById("refNotes").value.toLowerCase().replace(/\s+/g, " ").trim();
+    let aiText = document.getElementById("aiAnswer").value.toLowerCase().replace(/\s+/g, " ").trim();
+    let output = document.getElementById("aiOutput");
+
+    if (aiText === "") {
+      alert(t.emptyAlert);
+      return;
+    }
+
+    let flags = [];
+    let reliability = 100;
+
+    let yearMatches = aiText.match(/\b(202[8-9]|20[3-9][0-9])\b/g);
+    if (yearMatches) {
+      flags.push(t.yearMsg + " (" + yearMatches.join(", ") + ")");
+      reliability -= 35;
+    }
+
+    let fakeCitations = [
+      "according to a recent study", "scientists proved that", "100% proven", "secret formula"
+    ];
+    for (let i = 0; i < fakeCitations.length; i++) {
+      if (aiText.includes(fakeCitations[i])) {
+        flags.push(t.citeMsg + " ('" + fakeCitations[i] + "')");
+        reliability -= 20;
+        break;
+      }
+    }
+
+    let absoluteWords = [
+      "always works", "never fails", "impossible to hack", "zero errors", "guaranteed result"
+    ];
+    for (let i = 0; i < absoluteWords.length; i++) {
+      if (aiText.includes(absoluteWords[i])) {
+        flags.push(t.absMsg + " ('" + absoluteWords[i] + "')");
+        reliability -= 15;
+        break;
+      }
+    }
+
+    if (refText !== "") {
+      let refWords = refText.split(/\s+/).filter(w => w.length > 3);
+      let uniqueRef = Array.from(new Set(refWords));
+
+      if (uniqueRef.length > 0) {
+        let matched = 0;
+        for (let i = 0; i < uniqueRef.length; i++) {
+          if (aiText.includes(uniqueRef[i])) {
+            matched++;
+          }
+        }
+        let overlapPercent = Math.round((matched / uniqueRef.length) * 100);
+        if (overlapPercent < 25) {
+          flags.push(t.lowMatchMsg + " (" + overlapPercent + "%)");
+          reliability -= 35;
+        } else {
+          flags.push(t.goodMatchMsg + " (" + overlapPercent + "%)");
+        }
+      }
+    } else {
+      flags.push(t.noRefMsg);
+      reliability -= 10;
+    }
+
+    if (reliability < 5) reliability = 5;
+    output.style.display = "block";
+
+    if (reliability <= 55) {
+      output.className = "result high-risk";
+      output.innerHTML = "<strong>" + t.aiHighTitle + "</strong><br>" + t.relScore + ": <b>" + reliability + "%</b><ul><li>" + flags.join("</li><li>") + "</li></ul>";
+    } else if (reliability < 85) {
+      output.className = "result medium-risk";
+      output.innerHTML = "<strong>" + t.aiMedTitle + "</strong><br>" + t.relScore + ": <b>" + reliability + "%</b><ul><li>" + flags.join("</li><li>") + "</li></ul>";
+    } else {
+      output.className = "result low-risk";
+      output.innerHTML = "<strong>" + t.aiLowTitle + "</strong><br>" + t.relScore + ": <b>" + reliability + "%</b><ul><li>" + flags.join("</li><li>") + "</li></ul>";
+    }
+  }
+</script>
+
+</body>
+</html>
